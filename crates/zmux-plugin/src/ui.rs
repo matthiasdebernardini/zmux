@@ -8,7 +8,6 @@ pub fn render_sidebar(
     panes: &[TrackedPane],
     selected: usize,
     mode: &PluginMode,
-    input_buffer: &str,
     session_mode: &SessionMode,
     rows: usize,
     cols: usize,
@@ -81,7 +80,6 @@ pub fn render_sidebar(
     // Fill remaining space
     let used = lines.len();
     let footer_lines = match mode {
-        PluginMode::PromptInput { .. } => 3,
         PluginMode::Confirm { .. } => 3,
         PluginMode::ProjectPicker { .. } => {
             // project list + header + footer
@@ -106,11 +104,6 @@ pub fn render_sidebar(
             }
             lines.push(" ?:help  q:quit".to_string());
             lines.push(" Focus this pane for keys".to_string());
-        }
-        PluginMode::PromptInput { .. } => {
-            lines.push("─ New Agent ".to_string());
-            lines.push(format!(" > {input_buffer}█"));
-            lines.push(" Enter:submit  Esc:cancel".to_string());
         }
         PluginMode::ProjectPicker { selected } => {
             lines.push("─ Select Project ".to_string());

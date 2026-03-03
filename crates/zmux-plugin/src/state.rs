@@ -28,7 +28,6 @@ impl SessionMode {
 #[derive(Clone, Debug)]
 pub enum PluginMode {
     Normal,
-    PromptInput { project: Option<String> },
     ProjectPicker { selected: usize },
     Confirm { action: String, pane_idx: usize },
     Help,
@@ -103,12 +102,11 @@ impl NotificationState {
     }
 }
 
-/// Create a new TrackedPane from prompt and generated IDs
-pub fn new_tracked_pane(id: String, prompt: String, slug: String, project: Option<String>) -> TrackedPane {
+/// Create a new TrackedPane from generated IDs
+pub fn new_tracked_pane(id: String, slug: String, project: Option<String>) -> TrackedPane {
     TrackedPane {
         id,
         zellij_pane_id: None,
-        prompt,
         slug,
         status: AgentStatus::Starting,
         activity: "creating worktree...".to_string(),

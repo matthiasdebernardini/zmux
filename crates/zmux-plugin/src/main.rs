@@ -4,7 +4,7 @@ mod ui;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use zellij_tile::prelude::*;
-use zmux_core::slug::slugify;
+use zmux_core::slug::generate_petname;
 use zmux_core::types::{AgentStatus, StatusFile, TrackedPane};
 
 use crate::state::{new_tracked_pane, IdGenerator, NotificationState, PluginMode, SessionMode};
@@ -14,7 +14,6 @@ pub struct ZmuxPlugin {
     panes: Vec<TrackedPane>,
     selected: usize,
     mode: PluginMode,
-    input_buffer: String,
     id_gen: IdGenerator,
     /// Maps context_id -> pane uuid for routing RunCommandResult
     pending_worktrees: HashMap<String, String>,
@@ -37,7 +36,6 @@ impl Default for ZmuxPlugin {
             panes: Vec::new(),
             selected: 0,
             mode: PluginMode::Normal,
-            input_buffer: String::new(),
             id_gen: IdGenerator::new(),
             pending_worktrees: HashMap::new(),
             pending_status: HashMap::new(),
@@ -124,7 +122,6 @@ impl ZellijPlugin for ZmuxPlugin {
             &self.panes,
             self.selected,
             &self.mode,
-            &self.input_buffer,
             &self.session_mode,
             rows,
             cols,
@@ -169,12 +166,12 @@ fn run_in_project(
 }
 
 impl ZmuxPlugin {
-    /// Launch a new agent with the given prompt
-    pub fn launch_agent(&mut self, prompt: String, project: Option<String>) {
+    /// Launch a new agent with a random petname
+    pub fn launch_agent(&mut self, project: Option<String>) {
         let uuid = self.id_gen.next();
-        let slug = slugify(&prompt, &uuid);
+        let slug = generate_petname();
 
-        let pane = new_tracked_pane(uuid.clone(), prompt, slug.clone(), project.clone());
+        let pane = new_tracked_pane(uuid.clone(), slug.clone(), project.clone());
         self.panes.push(pane);
 
         let context_id = format!("wt_create_{uuid}");
@@ -297,7 +294,6 @@ impl ZmuxPlugin {
         };
 
         let slug = &pane.slug;
-        let prompt = &pane.prompt;
         let project = &pane.project;
 
         let worktree_path = if let Some(proj) = project {
@@ -310,8 +306,6 @@ impl ZmuxPlugin {
         let mut args = vec![
             "--id".to_string(),
             uuid.to_string(),
-            "--prompt".to_string(),
-            prompt.clone(),
             "--worktree".to_string(),
             worktree_path,
             "--status-dir".to_string(),

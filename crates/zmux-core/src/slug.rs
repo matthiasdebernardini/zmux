@@ -1,3 +1,8 @@
+/// Generate a random petname like "brave-purple-cat".
+pub fn generate_petname() -> String {
+    petname::petname(3, "-").unwrap_or_else(|| format!("agent-{:08x}", 0))
+}
+
 /// Convert a prompt string into a branch-safe slug.
 ///
 /// "fix the auth bug in login" -> "fix-the-auth-bug-in-abc1"

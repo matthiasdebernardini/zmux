@@ -7,7 +7,6 @@ impl ZmuxPlugin {
     pub fn handle_key(&mut self, key: KeyWithModifier) -> bool {
         match &self.mode {
             PluginMode::Normal => self.handle_normal_key(key),
-            PluginMode::PromptInput { .. } => self.handle_prompt_key(key),
             PluginMode::ProjectPicker { .. } => self.handle_project_picker_key(key),
             PluginMode::Confirm { .. } => self.handle_confirm_key(key),
             PluginMode::Help => self.handle_help_key(key),
@@ -27,8 +26,7 @@ impl ZmuxPlugin {
                     }
                     self.mode = PluginMode::ProjectPicker { selected: 0 };
                 } else {
-                    self.mode = PluginMode::PromptInput { project: None };
-                    self.input_buffer.clear();
+                    self.launch_agent(None);
                 }
                 true
             }
@@ -77,43 +75,6 @@ impl ZmuxPlugin {
         }
     }
 
-    fn handle_prompt_key(&mut self, key: KeyWithModifier) -> bool {
-        match key.bare_key {
-            BareKey::Enter if key.has_no_modifiers() => {
-                let prompt = self.input_buffer.trim().to_string();
-                if !prompt.is_empty() {
-                    // Extract project from mode before switching away
-                    let project = match std::mem::replace(&mut self.mode, PluginMode::Normal) {
-                        PluginMode::PromptInput { project } => project,
-                        other => {
-                            self.mode = other;
-                            None
-                        }
-                    };
-                    self.launch_agent(prompt, project);
-                } else {
-                    self.mode = PluginMode::Normal;
-                }
-                self.input_buffer.clear();
-                true
-            }
-            BareKey::Esc => {
-                self.mode = PluginMode::Normal;
-                self.input_buffer.clear();
-                true
-            }
-            BareKey::Backspace if key.has_no_modifiers() => {
-                self.input_buffer.pop();
-                true
-            }
-            BareKey::Char(c) if key.has_no_modifiers() => {
-                self.input_buffer.push(c);
-                true
-            }
-            _ => false,
-        }
-    }
-
     fn handle_project_picker_key(&mut self, key: KeyWithModifier) -> bool {
         let count = self.session_mode.projects().len();
 
@@ -146,10 +107,8 @@ impl ZmuxPlugin {
             BareKey::Enter if key.has_no_modifiers() => {
                 if count > 0 {
                     let project = self.session_mode.projects()[current_selected].clone();
-                    self.mode = PluginMode::PromptInput {
-                        project: Some(project),
-                    };
-                    self.input_buffer.clear();
+                    self.mode = PluginMode::Normal;
+                    self.launch_agent(Some(project));
                 } else {
                     self.mode = PluginMode::Normal;
                 }

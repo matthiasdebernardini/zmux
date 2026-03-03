@@ -35,6 +35,7 @@ pub struct StatusFile {
     pub pane_id: String,
     pub status: AgentStatus,
     pub activity: String,
+    #[serde(default)]
     pub prompt: String,
     pub slug: String,
     pub elapsed_secs: u64,
@@ -50,7 +51,6 @@ pub struct StatusFile {
 pub struct TrackedPane {
     pub id: String,
     pub zellij_pane_id: Option<u32>,
-    pub prompt: String,
     pub slug: String,
     pub status: AgentStatus,
     pub activity: String,

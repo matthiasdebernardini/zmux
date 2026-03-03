@@ -24,9 +24,9 @@ struct Args {
     #[arg(long)]
     id: String,
 
-    /// Task prompt to send to Claude
+    /// Task prompt to send to Claude (optional — omit for interactive mode)
     #[arg(long)]
-    prompt: String,
+    prompt: Option<String>,
 
     /// Path to the git worktree
     #[arg(long)]
@@ -80,18 +80,7 @@ fn write_status(args: &Args, agent_status: AgentStatus, activity: &str, start_ti
         pane_id: args.id.clone(),
         status: agent_status,
         activity: activity.to_string(),
-        prompt: if args.prompt.len() > 100 {
-            let end = args
-                .prompt
-                .char_indices()
-                .map(|(i, _)| i)
-                .take_while(|&i| i <= 97)
-                .last()
-                .unwrap_or(97);
-            format!("{}...", &args.prompt[..end])
-        } else {
-            args.prompt.clone()
-        },
+        prompt: args.prompt.clone().unwrap_or_default(),
         slug: args
             .worktree
             .file_name()
@@ -140,13 +129,7 @@ async fn main() -> anyhow::Result<()> {
     // Set up PTY
     let pty_system = native_pty_system();
 
-    let size = PtySize {
-        rows: terminal_rows().unwrap_or(24),
-        cols: terminal_cols().unwrap_or(80),
-        pixel_width: 0,
-        pixel_height: 0,
-    };
-
+    let size = get_terminal_size();
     let pair = pty_system.openpty(size)?;
 
     // Build command: claude in interactive mode
@@ -160,9 +143,10 @@ async fn main() -> anyhow::Result<()> {
     let child_pid = child.process_id().unwrap_or(0);
     let child = Arc::new(Mutex::new(child));
 
-    // Get reader/writer from master
+    // Get reader/writer from master, then keep master alive for resize
     let mut reader = pair.master.try_clone_reader()?;
     let writer = Arc::new(std::sync::Mutex::new(pair.master.take_writer()?));
+    let master = Arc::new(std::sync::Mutex::new(pair.master));
 
     let buffer = Arc::new(Mutex::new(OutputBuffer::new()));
     let process_alive = Arc::new(std::sync::atomic::AtomicBool::new(true));
@@ -219,35 +203,39 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    // Task: Send initial prompt after detecting Claude startup
-    let buf_clone2 = buffer.clone();
-    let prompt = args.prompt.clone();
-    let writer_prompt = writer.clone();
-    let prompt_task = tokio::task::spawn_blocking(move || {
-        let start = Instant::now();
-        loop {
-            std::thread::sleep(std::time::Duration::from_millis(500));
+    // Task: Send initial prompt after detecting Claude startup (only if prompt provided)
+    let prompt_task = if let Some(prompt) = args.prompt.clone() {
+        let buf_clone2 = buffer.clone();
+        let writer_prompt = writer.clone();
+        Some(tokio::task::spawn_blocking(move || {
+            let start = Instant::now();
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(500));
 
-            let buf = buf_clone2.blocking_lock();
-            let lines = buf.recent_lines();
-            let ready = lines.iter().any(|l| {
-                let t = l.trim();
-                t.starts_with('❯') || t.starts_with('>') || t.contains("What can I help")
-            });
-            drop(buf);
+                let buf = buf_clone2.blocking_lock();
+                let lines = buf.recent_lines();
+                let ready = lines.iter().any(|l| {
+                    let t = l.trim();
+                    t.starts_with('❯') || t.starts_with('>') || t.contains("What can I help")
+                });
+                drop(buf);
 
-            if ready || start.elapsed().as_secs() > 30 {
-                let mut guard = writer_prompt.lock().unwrap();
-                let _ = guard.write_all(prompt.as_bytes());
-                let _ = guard.write_all(b"\n");
-                let _ = guard.flush();
-                break;
+                if ready || start.elapsed().as_secs() > 30 {
+                    let mut guard = writer_prompt.lock().unwrap();
+                    let _ = guard.write_all(prompt.as_bytes());
+                    let _ = guard.write_all(b"\n");
+                    let _ = guard.flush();
+                    break;
+                }
             }
-        }
-    });
+        }))
+    } else {
+        None
+    };
 
     // Task: Signal handling
     let alive_sig = process_alive.clone();
+    let master_sig = master.clone();
     let signal_task = tokio::spawn(async move {
         let mut signals = Signals::new([SIGTERM, SIGINT, SIGWINCH]).expect("signal handler");
         use futures_lite::StreamExt;
@@ -262,7 +250,10 @@ async fn main() -> anyhow::Result<()> {
                     break;
                 }
                 SIGWINCH => {
-                    // Zellij handles resize for command panes
+                    let new_size = get_terminal_size();
+                    if let Ok(m) = master_sig.lock() {
+                        let _ = m.resize(new_size);
+                    }
                 }
                 _ => {}
             }
@@ -318,17 +309,31 @@ async fn main() -> anyhow::Result<()> {
 
     output_task.await.ok();
     input_task.abort();
-    prompt_task.await.ok();
+    if let Some(task) = prompt_task {
+        task.await.ok();
+    }
     signal_task.abort();
     status_task.abort();
 
     Ok(())
 }
 
-fn terminal_rows() -> Option<u16> {
-    std::env::var("LINES").ok().and_then(|v| v.parse().ok())
-}
-
-fn terminal_cols() -> Option<u16> {
-    std::env::var("COLUMNS").ok().and_then(|v| v.parse().ok())
+fn get_terminal_size() -> PtySize {
+    let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
+    let (rows, cols) = unsafe {
+        if libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) == 0
+            && ws.ws_row > 0
+            && ws.ws_col > 0
+        {
+            (ws.ws_row, ws.ws_col)
+        } else {
+            (24, 80)
+        }
+    };
+    PtySize {
+        rows,
+        cols,
+        pixel_width: 0,
+        pixel_height: 0,
+    }
 }

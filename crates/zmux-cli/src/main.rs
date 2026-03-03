@@ -87,14 +87,18 @@ fn init(root: &PathBuf, is_hub: bool) {
 fn generate_layout(plugin_wasm_path: &str, mode: &str) -> String {
     format!(
         r#"layout {{
-    pane split_direction="vertical" {{
-        pane size="30%" {{
+    floating_panes {{
+        pane {{
             plugin location="file:{plugin_wasm_path}" {{
                 mode "{mode}"
             }}
+            x 1
+            y 1
+            width 40
+            height "50%"
         }}
-        pane size="70%" focus=true
     }}
+    pane focus=true
 }}
 "#
     )

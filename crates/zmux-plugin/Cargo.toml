@@ -1,0 +1,9 @@
+[package]
+name = "zmux-plugin"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+zmux-core = { path = "../zmux-core" }
+zellij-tile = "0.43"
+serde_json = "1"

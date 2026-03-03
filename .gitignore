@@ -1,0 +1,5 @@
+/target
+.zmux/
+.worktrees/
+*.wasm
+!crates/zmux-plugin/

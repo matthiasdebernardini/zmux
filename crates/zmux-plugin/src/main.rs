@@ -103,6 +103,7 @@ impl ZellijPlugin for ZmuxPlugin {
                 if let Some(uuid) = context.get("zmux_uuid") {
                     if let Some(pane) = self.panes.iter_mut().find(|p| p.id == *uuid) {
                         pane.zellij_pane_id = Some(pane_id);
+                        rename_terminal_pane(pane_id, &pane.slug);
                     }
                     // On first agent, close the initial empty pane
                     if let Some(main_id) = self.main_pane_id.take() {

@@ -5,6 +5,18 @@ use crate::ZmuxPlugin;
 
 impl ZmuxPlugin {
     pub fn handle_key(&mut self, key: KeyWithModifier) -> bool {
+        // Global: Ctrl+? toggles help from any mode
+        if key.bare_key == BareKey::Char('?')
+            && key.has_modifiers(&[KeyModifier::Ctrl])
+        {
+            self.mode = if matches!(self.mode, PluginMode::Help) {
+                PluginMode::Normal
+            } else {
+                PluginMode::Help
+            };
+            return true;
+        }
+
         match &self.mode {
             PluginMode::Normal => self.handle_normal_key(key),
             PluginMode::ProjectPicker { .. } => self.handle_project_picker_key(key),

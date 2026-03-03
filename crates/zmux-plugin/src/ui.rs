@@ -82,9 +82,15 @@ pub fn render_sidebar(
     let footer_lines = match mode {
         PluginMode::Confirm { .. } => 3,
         PluginMode::ProjectPicker { .. } => {
-            // project list + header + footer
             let count = session_mode.projects().len();
-            count + 3
+            if count == 0 {
+                4 // header + "Scanning..." + blank + footer
+            } else {
+                let max_list = (rows.saturating_sub(used + 4)).max(1);
+                let visible = count.min(max_list);
+                let indicators = if count > visible { 2 } else { 0 };
+                visible + indicators + 3 // header + blank + footer
+            }
         }
         _ => 4,
     };
@@ -102,7 +108,7 @@ pub fn render_sidebar(
             } else {
                 lines.push(" n:new  Enter:jump  x:close".to_string());
             }
-            lines.push(" ?:help  q:quit".to_string());
+            lines.push(" Ctrl+?:help  q:quit".to_string());
             lines.push(" Focus this pane for keys".to_string());
         }
         PluginMode::ProjectPicker { selected } => {
@@ -111,9 +117,30 @@ pub fn render_sidebar(
             if projects.is_empty() {
                 lines.push("  Scanning...".to_string());
             } else {
-                for (i, proj) in projects.iter().enumerate() {
+                let count = projects.len();
+                // Reserve 2 lines after the list (blank + footer hint)
+                let space = rows.saturating_sub(lines.len() + 2);
+                // Account for up to 2 indicator lines in available space
+                let max_visible = space.saturating_sub(2).max(1);
+                let (start, end) = if count <= max_visible {
+                    (0, count)
+                } else {
+                    let half = max_visible / 2;
+                    let s = selected
+                        .saturating_sub(half)
+                        .min(count.saturating_sub(max_visible));
+                    (s, (s + max_visible).min(count))
+                };
+
+                if start > 0 {
+                    lines.push(format!("  ↑ {} more", start));
+                }
+                for i in start..end {
                     let marker = if i == *selected { ">>" } else { "  " };
-                    lines.push(format!("{marker} {proj}"));
+                    lines.push(format!("{marker} {}", projects[i]));
+                }
+                if end < count {
+                    lines.push(format!("  ↓ {} more", count - end));
                 }
             }
             lines.push(String::new());
@@ -130,13 +157,14 @@ pub fn render_sidebar(
         }
         PluginMode::Help => {
             lines.push("─ Help ".to_string());
-            lines.push(" n     - New agent".to_string());
-            lines.push(" Enter - Focus agent pane".to_string());
-            lines.push(" x     - Close agent".to_string());
-            lines.push(" j/↓   - Select next".to_string());
-            lines.push(" k/↑   - Select previous".to_string());
-            lines.push(" q     - Quit zmux".to_string());
-            lines.push(" ?/Esc - Close help".to_string());
+            lines.push(" n      - New agent".to_string());
+            lines.push(" Enter  - Focus agent pane".to_string());
+            lines.push(" x      - Close agent".to_string());
+            lines.push(" j/↓    - Select next".to_string());
+            lines.push(" k/↑    - Select previous".to_string());
+            lines.push(" q      - Quit zmux".to_string());
+            lines.push(" Ctrl+? - Toggle this help".to_string());
+            lines.push(" Esc    - Close help / cancel".to_string());
         }
     }
 
